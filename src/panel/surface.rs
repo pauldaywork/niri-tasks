@@ -965,7 +965,7 @@ impl Panel {
         self.window.set_can_focus(keyboard);
         self.while_drawing(|| match &mode {
             Mode::Ideas => self.draw_ideas(),
-            Mode::Projects { list, .. } => self.draw_projects(list, hint.as_deref()),
+            Mode::Projects { list, loaded } => self.draw_projects(list, loaded, hint.as_deref()),
             Mode::GoTo(list) => self.draw_goto(list),
             Mode::Tasks => self.draw_tasks(&shown, empty),
         });
@@ -1024,18 +1024,21 @@ impl Panel {
 
     /// The project list in the column: what it is for over its folders,
     /// then, with nothing matching on the open list, what Enter does
-    /// instead.
-    fn draw_projects(self: &Rc<Self>, list: &ProjectList, hint: Option<&str>) {
+    /// instead. Each folder row shows how long ago it was worked on, as a
+    /// task card shows its age.
+    fn draw_projects(self: &Rc<Self>, list: &ProjectList, loaded: &Projects, hint: Option<&str>) {
         self.clear_column();
         self.cards.borrow_mut().clear();
         self.column.append(&empty_line(&list.title()));
         let mut folders = Vec::new();
+        let now = crate::task::now_secs();
         for (at, row) in list.shown().iter().enumerate() {
             let marked = list.is_marked(row);
+            let age = loaded.age(row, now);
             let card = self.row_card(
                 at,
                 &ProjectList::label(row, marked),
-                None,
+                age.as_deref(),
                 marked.then_some("marked"),
                 PanelState::on_folder,
             );

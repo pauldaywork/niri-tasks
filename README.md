@@ -28,7 +28,7 @@ workspace's herdr session, where Claude works it up into a plan.
 
 **`Mod+Alt+W`, the project list:**
 
-- It lists the `~/Projects` folders, most recently worked on first, then your GitHub repos not cloned yet.
+- It lists the `~/Projects` folders, most recently worked on first, each with how long ago (`3h`, `2d`), then your GitHub repos not cloned yet.
 - Type to narrow it.
 - Tab marks a project, and Enter then opens every marked one, each on its own workspace.
 - Enter or a click puts the project on its own named workspace (cloning a repo first), and opens a terminal and an editor in it.
