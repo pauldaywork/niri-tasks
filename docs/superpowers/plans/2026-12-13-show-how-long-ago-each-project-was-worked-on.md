@@ -264,7 +264,7 @@ git commit -m "feat(project): keep when each folder was last worked on"
 - Consumes: `Projects::age(&self, row: &Row, now: i64) -> Option<String>` from Task 2; `crate::task::now_secs() -> i64`. `surface.rs` does not import `Projects` yet: add `use crate::project::Projects;` beside `use super::projects::ProjectList;` (line 179).
 - Produces: nothing new for other code.
 
-This is GTK drawing with no unit-test seam; `draw_goto` beside it passes ages the same way. It is checked by building, by `all.sh`, and by looking at the panel.
+This is GTK drawing with no unit-test seam; `draw_goto` beside it passes ages the same way. It is checked by building, by every suite in the container (`tests/container.sh`), and by looking at the panel.
 
 - [ ] **Step 1: Pass `loaded` to `draw_projects`**
 
@@ -339,12 +339,12 @@ In `README.md` line 31, change the bullet to:
 
 - [ ] **Step 5: Run every suite**
 
-Run: `cargo build && NIRITASKS="$PWD/target/debug/niritasks" bash tests/all.sh`
-Expected: exit 0; every suite that ran says PASS (e2e suites may SKIP on a machine without niri — a skip is not a failure).
+Run: `bash tests/container.sh`
+Expected: exit 0; every suite that ran says PASS. It runs `tests/all.sh` in Docker against this checkout, uncommitted edits included, on a desktop of its own (about 8 minutes; the log is `target/container-tests/latest.log`). Do not run `tests/all.sh` or the e2e scripts directly on the desktop: they nest their niris on the user's own niri and borrow its workspaces. If Docker is unavailable, report that rather than falling back to a local run.
 
 - [ ] **Step 6: Look at it**
 
-With the built binary installed or run in the nested niri the e2e suites use, open the project list (Mod+Alt+W, or `niritasks project open`) and check: the top folder (this repo, just committed to) reads e.g. `niri-tasks … 0m` with the age right-aligned and dimmed; repo rows show no age; Tab-marking a row keeps its age; a card's Move to workspace list shows ages too.
+Once the branch is installed, open the project list (Mod+Alt+W, or `niritasks project open`) and check: the top folder (this repo, just committed to) reads e.g. `niri-tasks … 0m` with the age right-aligned and dimmed; repo rows show no age; Tab-marking a row keeps its age; a card's Move to workspace list shows ages too.
 
 - [ ] **Step 7: Commit**
 
