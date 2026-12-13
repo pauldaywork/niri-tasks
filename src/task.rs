@@ -327,14 +327,20 @@ const WEEK: i64 = 7 * DAY;
 /// `0m`. A stamp not of taskwarrior's shape is `None`, so the card shows no
 /// age rather than a wrong one — the same reasoning as [`Annotation::date`].
 pub fn age(stamp: &str, now: i64) -> Option<String> {
-    let secs = (now - stamp_secs(stamp)?).max(0);
-    let (n, unit) = match secs {
+    Some(ago(now - stamp_secs(stamp)?))
+}
+
+/// `secs` seconds as a card shows an age: `5m`, `3h`, `2d` or `4w`, rounded
+/// down. Negative, a time ahead of the clock, is `0m`. [`age`] and the
+/// project list's folder ages both read through it.
+pub fn ago(secs: i64) -> String {
+    let (n, unit) = match secs.max(0) {
         s if s < HOUR => (s / MINUTE, 'm'),
         s if s < DAY => (s / HOUR, 'h'),
         s if s < WEEK => (s / DAY, 'd'),
         s => (s / WEEK, 'w'),
     };
-    Some(format!("{n}{unit}"))
+    format!("{n}{unit}")
 }
 
 /// The time now, in Unix seconds, for [`age`]. A clock before 1970 reads
@@ -1562,6 +1568,17 @@ mod tests {
     fn a_stamp_from_the_future_is_just_added() {
         let added = "20261006T120000Z";
         assert_eq!(age(added, stamp_secs(added).unwrap() - 30).as_deref(), Some("0m"));
+    }
+
+    /// Seconds read as a card's age, by the same cut-overs as `age`; a time
+    /// ahead of the clock is just now.
+    #[test]
+    fn seconds_read_as_a_card_age() {
+        assert_eq!(ago(0), "0m");
+        assert_eq!(ago(3_600), "1h");
+        assert_eq!(ago(2 * 86_400), "2d");
+        assert_eq!(ago(8 * 86_400), "1w");
+        assert_eq!(ago(-30), "0m");
     }
 
     fn exported() -> serde_json::Value {
