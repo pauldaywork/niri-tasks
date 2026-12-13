@@ -235,20 +235,21 @@ for, with a text field above them that narrows them to fzf's matches as you
 type. Up and Down move the highlight and Enter or a click picks. Move to
 workspace lists every folder but the task's own workspace's, and moves the
 task there; Escape clears the text, then goes back to the cards on the same
-card. Both list the folders most recently worked on first: the newest
-mtime of the folder, its `.git/index` and its `.git/logs/HEAD`, ties in
-name order. Each folder row shows how long ago it was worked on,
-right-aligned and dimmed, in a task card's age format (`5m`, `3h`, `2d`,
-`4w`); a marked row keeps it, and a folder with no readable time and a
-GitHub repo show none. The ages are read when the list opens and do not
-tick on while it stays. Mod+Alt+W lists every folder and then the GitHub
-repos not cloned yet, and opens the one picked on its own named workspace,
-cloning a repo first. On that list Tab marks the highlighted row, shown
-with a check and a tint, and moves down; Enter or a click then opens every
-marked row in turn. When nothing matches, the line under the title says
-what Enter will do with the text, opening, making or cloning, decided by
-the same rule `project open` acts on. It shows with no task and on an
-unnamed workspace, and Escape clears the text, then closes the panel.
+card. Both list the folders most recently worked on first: the newest mtime
+of the folder, its `.git/index` and its `.git/logs/HEAD`, ties in name
+order. Each folder row shows how long ago it was worked on, right-aligned
+and dimmed, in a task card's age format (`5m`, `3h`, `2d`, `4w`); a marked
+row keeps it, and a folder with no readable time and a GitHub repo show
+none. Each folder's time is read when the list opens; its age is worked out
+again whenever the list redraws, but does not tick on by itself. Mod+Alt+W
+lists every folder and then the GitHub repos not cloned yet, and opens the
+one picked on its own named workspace, cloning a repo first. On that list
+Tab marks the highlighted row, shown with a check and a tint, and moves
+down; Enter or a click then opens every marked row in turn. When nothing
+matches, the line under the title says what Enter will do with the text,
+opening, making or cloning, decided by the same rule `project open` acts
+on. It shows with no task and on an unnamed workspace, and Escape clears
+the text, then closes the panel.
 _Avoid_: picker, menu, folder list
 
 **Go to list**:
