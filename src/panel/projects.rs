@@ -244,8 +244,13 @@ impl ProjectList {
     /// The line under the title when the open list shows nothing: what
     /// Enter will do with the text, decided by the same [`Projects::choice`]
     /// that `project open` will run, or, with nothing typed and no row at
-    /// all, to type a name. None on Move, and while anything shows.
+    /// all, to type a name. None on Move, while rows are marked (Enter opens
+    /// the marks, not the typed name), and while anything shows.
     pub fn hint(&self, projects: &Projects) -> Option<String> {
+        // Enter opens the marks, not the typed name.
+        if !self.marked.is_empty() {
+            return None;
+        }
         Some(match self.typed(projects)? {
             Choice::Clone(name) => format!("Enter clones {name} from GitHub"),
             Choice::Create(name) => format!("Enter makes ~/Projects/{name}"),
@@ -450,6 +455,17 @@ mod tests {
     fn no_hint_while_anything_shows() {
         let p = projects(&["alpha"], &[]);
         let list = opening(&p);
+        assert_eq!(list.hint(&p), None);
+    }
+
+    /// With rows marked, Enter opens them, so no hint promises to make or
+    /// clone the typed name.
+    #[test]
+    fn no_hint_while_rows_are_marked() {
+        let p = projects(&["alpha"], &["convo"]);
+        let mut list = opening(&p);
+        assert!(list.mark());
+        list.narrow("zzz-new", &substring);
         assert_eq!(list.hint(&p), None);
     }
 

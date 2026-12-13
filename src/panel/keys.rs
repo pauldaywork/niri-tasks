@@ -132,9 +132,9 @@ pub fn ideas_key_action(key: gdk::Key, ctrl: bool) -> KeyAction {
 
 /// Map a keypress while the project list or a card's Go to list shows. Up
 /// and Down walk the rows, Tab marks one, Enter picks one and Escape clears
-/// the text or goes back; on the project list every other key is typing, so its field
-/// gets it, modifiers and all, and the Go to list, which has no field,
-/// swallows it.
+/// the text or goes back; on the project list every other key is typing, so
+/// its field gets it, modifiers and all, and the Go to list, which has no
+/// field, swallows it.
 pub fn project_key_action(key: gdk::Key) -> KeyAction {
     match key {
         gdk::Key::Escape => KeyAction::Release,
