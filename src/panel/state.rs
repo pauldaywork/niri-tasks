@@ -669,9 +669,10 @@ impl PanelState {
                 }
                 _ => None,
             },
-            // The project list's: Up and Down walk it, Enter picks the folder,
-            // Escape clears the text, then goes back to the cards. Every
-            // other key is typing, for the text field.
+            // The project list's: Up and Down walk it, Tab marks a row, Enter
+            // picks the folder (or every marked one), Escape clears the text,
+            // then goes back to the cards. Every other key is typing, for the
+            // text field.
             Mode::Projects { .. } => match action {
                 KeyAction::Release => Some(self.escape_projects()),
                 KeyAction::PrevCard | KeyAction::NextCard => Some(self.move_folder(action == KeyAction::NextCard)),
@@ -679,6 +680,13 @@ impl PanelState {
                     let at = self.projects().map_or(0, ProjectList::at);
                     Some(self.on_folder(at))
                 }
+                // Tab is the panel's here, not the field's: it marks on the
+                // open list and does nothing on Move's.
+                KeyAction::Mark => Some(if self.projects_mut().is_some_and(ProjectList::mark) {
+                    vec![Effect::Render]
+                } else {
+                    Vec::new()
+                }),
                 _ => None,
             },
             // The Go to list's: Up and Down walk it, Enter runs the row,
@@ -703,10 +711,12 @@ impl PanelState {
                 KeyAction::Filter(_) | KeyAction::Ideas | KeyAction::PrevFilter | KeyAction::NextFilter => {
                     self.filter_key(action)
                 }
-                KeyAction::Run(_) | KeyAction::Advance | KeyAction::Delete | KeyAction::Ignore => Vec::new(),
+                KeyAction::Run(_) | KeyAction::Advance | KeyAction::Delete | KeyAction::Ignore | KeyAction::Mark => {
+                    Vec::new()
+                }
             }),
             Mode::Tasks => Some(match action {
-                KeyAction::Enter | KeyAction::Ignore => return None,
+                KeyAction::Enter | KeyAction::Ignore | KeyAction::Mark => return None,
                 KeyAction::Release => self.release(),
                 KeyAction::ClearAll => self.on_clear_all(),
                 KeyAction::Filter(_) | KeyAction::Ideas | KeyAction::PrevFilter | KeyAction::NextFilter => {
@@ -3145,6 +3155,28 @@ mod tests {
         assert!(!state.keyboard());
         assert_eq!(state.projects(), None);
         assert!(state.hidden(), "no cards to peek");
+    }
+
+    /// Tab marks rows on the open list and Enter opens all of them, in one
+    /// `project open`, giving the keyboard back.
+    #[test]
+    fn tab_marks_rows_and_enter_opens_every_marked_one() {
+        let mut state = opening(&[]);
+        assert_eq!(key(&mut state, KeyAction::Mark), vec![Effect::Render]);
+        assert_eq!(key(&mut state, KeyAction::Mark), vec![Effect::Render]);
+        assert_eq!(
+            key(&mut state, KeyAction::Enter),
+            vec![Effect::Render, Effect::Release, Effect::Spawn(crate::project::open_args(&["x".into(), "y".into()]))]
+        );
+        assert!(!state.keyboard());
+    }
+
+    /// On Move to workspace's list Tab is the panel's but does nothing: it
+    /// neither marks nor reaches the text field.
+    #[test]
+    fn tab_does_nothing_on_moves_list() {
+        let mut state = moving_a();
+        assert_eq!(key(&mut state, KeyAction::Mark), Vec::<Effect>::new());
     }
 
     #[test]

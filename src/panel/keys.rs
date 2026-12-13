@@ -52,6 +52,9 @@ pub enum KeyAction {
     /// Enter, which presses the focused button, as GTK does by itself; but
     /// with Clear all armed and no button focused, it confirms.
     Enter,
+    /// Tab on Mod+Alt+W's project list: mark the highlighted row, or unmark
+    /// it, to open with the others marked.
+    Mark,
     /// Not the panel's key: Space presses the focused button, and the rest
     /// do nothing.
     Ignore,
@@ -128,8 +131,8 @@ pub fn ideas_key_action(key: gdk::Key, ctrl: bool) -> KeyAction {
 }
 
 /// Map a keypress while the project list or a card's Go to list shows. Up
-/// and Down walk the rows, Enter picks one and Escape clears the text or
-/// goes back; on the project list every other key is typing, so its field
+/// and Down walk the rows, Tab marks one, Enter picks one and Escape clears
+/// the text or goes back; on the project list every other key is typing, so its field
 /// gets it, modifiers and all, and the Go to list, which has no field,
 /// swallows it.
 pub fn project_key_action(key: gdk::Key) -> KeyAction {
@@ -138,6 +141,7 @@ pub fn project_key_action(key: gdk::Key) -> KeyAction {
         gdk::Key::Up => KeyAction::PrevCard,
         gdk::Key::Down => KeyAction::NextCard,
         gdk::Key::Return | gdk::Key::KP_Enter => KeyAction::Enter,
+        gdk::Key::Tab => KeyAction::Mark,
         _ => KeyAction::Ignore,
     }
 }
@@ -347,13 +351,14 @@ mod tests {
     /// Escape clears or goes back; every other key is typing for its field,
     /// the letters that press a card's buttons included.
     #[test]
-    fn on_the_project_list_only_the_arrows_enter_and_escape_are_the_panels() {
+    fn on_the_project_list_only_the_arrows_tab_enter_and_escape_are_the_panels() {
         assert_eq!(project_key_action(gdk::Key::Up), KeyAction::PrevCard);
         assert_eq!(project_key_action(gdk::Key::Down), KeyAction::NextCard);
         assert_eq!(project_key_action(gdk::Key::Return), KeyAction::Enter);
         assert_eq!(project_key_action(gdk::Key::KP_Enter), KeyAction::Enter);
         assert_eq!(project_key_action(gdk::Key::Escape), KeyAction::Release);
-        for key in [gdk::Key::e, gdk::Key::m, gdk::Key::_1, gdk::Key::Delete, gdk::Key::BackSpace, gdk::Key::Tab] {
+        assert_eq!(project_key_action(gdk::Key::Tab), KeyAction::Mark);
+        for key in [gdk::Key::e, gdk::Key::m, gdk::Key::_1, gdk::Key::Delete, gdk::Key::BackSpace] {
             assert_eq!(project_key_action(key), KeyAction::Ignore, "{key:?}");
         }
     }

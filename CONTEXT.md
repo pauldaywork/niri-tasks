@@ -239,9 +239,11 @@ card. Both list the folders most recently worked on first: the newest
 mtime of the folder, its `.git/index` and its `.git/logs/HEAD`, ties in
 name order. Mod+Alt+W lists every folder and then the GitHub repos not
 cloned yet, and opens the one picked on its own named workspace, cloning a
-repo first. When nothing matches, the line under the title says what Enter will
-do with the text, opening, making or cloning, decided by the same rule
-`project open` acts on.
+repo first. On that list Tab marks the highlighted row, shown with a check
+and a tint, and moves down; Enter or a click then opens every marked row in
+turn. When nothing matches, the line under the title says what Enter will do
+with the text, opening, making or cloning, decided by the same rule `project
+open` acts on.
 It shows with no task and on an unnamed workspace, and Escape clears the
 text, then closes the panel.
 _Avoid_: picker, menu, folder list

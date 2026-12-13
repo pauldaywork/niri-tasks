@@ -1031,7 +1031,14 @@ impl Panel {
         self.column.append(&empty_line(&list.title()));
         let mut folders = Vec::new();
         for (at, row) in list.shown().iter().enumerate() {
-            let card = self.row_card(at, &ProjectList::label(row), None, None, PanelState::on_folder);
+            let marked = list.is_marked(row);
+            let card = self.row_card(
+                at,
+                &ProjectList::label(row, marked),
+                None,
+                marked.then_some("marked"),
+                PanelState::on_folder,
+            );
             self.column.append(&card.0);
             folders.push(card);
         }

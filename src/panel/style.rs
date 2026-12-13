@@ -120,6 +120,9 @@ pub const SEPARATOR: &str = "rgba(255, 255, 255, 0.12)";
 /// The fill of the card the keyboard is on: the same black as [`BACKGROUND`],
 /// stronger, so the card stands out without a border drawn round it.
 pub const FOCUSED_BACKGROUND: &str = "rgba(0, 0, 0, 0.6)";
+/// A row Tab marked on the project list: the active task's green, faint, so
+/// the highlight's darker fill still reads over it.
+pub const MARKED_BACKGROUND: &str = "rgba(140, 210, 131, 0.18)";
 /// The fill of the filter tab that is picked: a faint white, so it reads as
 /// lit against the strip without taking a colour from the action buttons.
 pub const CURRENT_TAB: &str = "rgba(255, 255, 255, 0.12)";
@@ -229,6 +232,8 @@ window.task-panel {{ background-color: transparent; }}
 /* The keys every card shares, under the list: a strip like the tab bar,
    its text dimmed and small like the card's hint. */
 .task-panel .keys-footer {{ padding: {ACTION_PADDING}; color: alpha({TEXT}, 0.55); font: {HINT_FONT}; }}
+/* A row Tab marked on the project list, tinted as well as checked. */
+.task-panel .task-card.marked {{ background-color: {MARKED_BACKGROUND}; }}
 /* :focus-within, not :focus-visible: GTK clears focus-visible 3s after the
    last key press (VISIBLE_FOCUS_DURATION), and the darker fill would vanish
    mid-pick. Within, so the card stays darkened while one of its buttons is

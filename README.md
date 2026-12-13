@@ -30,6 +30,7 @@ workspace's herdr session, where Claude works it up into a plan.
 
 - It lists the `~/Projects` folders, most recently worked on first, then your GitHub repos not cloned yet.
 - Type to narrow it.
+- Tab marks a project, and Enter then opens every marked one, each on its own workspace.
 - Enter or a click puts the project on its own named workspace (cloning a repo first), and opens a terminal and an editor in it.
 - When nothing matches, the line under the title says what Enter will do with the name: open a folder of that name, make one, or clone your GitHub repo of that name.
 - Escape clears what you typed, then closes it.

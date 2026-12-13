@@ -56,7 +56,7 @@ pub const OPEN_TITLE: &str = "Open a project";
 
 /// The footer while that list shows: Enter opens, and Escape with nothing
 /// typed closes the panel, there being no cards it was opened from.
-pub const OPEN_KEYS: &str = "Type to filter · Up, Down: pick · Enter: open it · Esc: clear, then close";
+pub const OPEN_KEYS: &str = "Type to filter · Up, Down: pick · Tab: mark · Enter: open · Esc: clear, then close";
 
 /// What the open list says with no folder to show and nothing typed: an
 /// empty `~/Projects`, where the first project has to be made.
@@ -69,6 +69,10 @@ const FOLDER_ICON: &str = "\u{f07b}";
 /// A GitHub repo's icon: Font Awesome's GitHub mark, so a repo not cloned
 /// yet reads apart from a folder.
 const GITHUB_ICON: &str = "\u{f09b}";
+
+/// A marked row's icon: Font Awesome's check, in place of the folder or
+/// GitHub mark.
+const CHECK_ICON: &str = "\u{f00c}";
 
 /// The project list: every row, what is typed, the rows that match it and
 /// the one the highlight is on.
@@ -84,13 +88,17 @@ pub struct ProjectList {
     shown: Vec<Row>,
     /// The row in `shown` the highlight is on: Up, Down and Enter's.
     at: usize,
+    /// The rows Tab marked, which a pick opens together. Kept through
+    /// narrowing and Escape's clear, so a mark made under one search stays
+    /// under the next.
+    marked: Vec<Row>,
 }
 
 impl ProjectList {
     /// A list of `rows` for `purpose`, every row shown and the first
     /// highlighted.
     pub fn new(purpose: Purpose, rows: Vec<Row>) -> ProjectList {
-        ProjectList { purpose, shown: rows.clone(), rows, query: String::new(), at: 0 }
+        ProjectList { purpose, shown: rows.clone(), rows, query: String::new(), at: 0, marked: Vec::new() }
     }
 
     /// What the list is for: moving a task, or opening a project.
@@ -152,6 +160,29 @@ impl ProjectList {
         true
     }
 
+    /// Tab: mark the highlighted row, or unmark it, and move down, as fzf -m
+    /// does. Only on the open list, since a task moves to one place. False
+    /// when nothing changed.
+    pub fn mark(&mut self) -> bool {
+        if self.purpose != Purpose::Open {
+            return false;
+        }
+        let Some(row) = self.shown.get(self.at).cloned() else { return false };
+        match self.marked.iter().position(|r| *r == row) {
+            Some(i) => {
+                self.marked.remove(i);
+            }
+            None => self.marked.push(row),
+        }
+        self.at = super::keys::step(self.at, self.shown.len(), true);
+        true
+    }
+
+    /// Whether Tab marked `row`.
+    pub fn is_marked(&self, row: &Row) -> bool {
+        self.marked.contains(row)
+    }
+
     /// Escape: with text typed, clear it and show every row again; with
     /// none, the list is done with.
     pub fn escape(&mut self) -> Escaped {
@@ -189,7 +220,14 @@ impl ProjectList {
     /// Enter or a click at `at`: the `niritasks` words that open the project
     /// or move the task, by purpose. `projects` is what the rows came from,
     /// so a typed name means here what `project open` will take it to mean.
+    /// With rows marked, every marked row, in list order.
     pub fn pick(&self, at: usize, projects: &Projects) -> Picked {
+        // Marks win over the row at `at`: Enter or a click opens them all.
+        if !self.marked.is_empty() {
+            let names: Vec<String> =
+                self.rows.iter().filter(|r| self.marked.contains(r)).map(|r| r.name().to_string()).collect();
+            return Picked::Spawn(project::open_args(&names));
+        }
         let Some(name) = self.picked_name(at, projects) else {
             return Picked::Nothing;
         };
@@ -234,13 +272,16 @@ impl ProjectList {
         }
     }
 
-    /// A row as its card reads: the icon, then the name. The two spaces are
-    /// the gap a task card leaves after its icon.
-    pub fn label(row: &Row) -> String {
-        match row {
-            Row::Repo(name) => format!("{GITHUB_ICON}  {name}"),
-            Row::Folder(name) => format!("{FOLDER_ICON}  {name}"),
-        }
+    /// A row as its card reads: the icon, then the name, a check in place of
+    /// the icon when Tab marked it. The two spaces are the gap a task card
+    /// leaves after its icon.
+    pub fn label(row: &Row, marked: bool) -> String {
+        let icon = match row {
+            _ if marked => CHECK_ICON,
+            Row::Repo(_) => GITHUB_ICON,
+            Row::Folder(_) => FOLDER_ICON,
+        };
+        format!("{icon}  {}", row.name())
     }
 }
 
@@ -419,9 +460,55 @@ mod tests {
         assert_eq!(moving(&["x"]).keys(), MOVE_KEYS);
         assert_eq!(opening(&p).title(), OPEN_TITLE);
         assert_eq!(opening(&p).keys(), OPEN_KEYS);
-        assert_eq!(ProjectList::label(&Row::Repo("convo".into())), format!("{GITHUB_ICON}  convo"));
-        assert_eq!(ProjectList::label(&Row::Folder("alpha".into())), format!("{FOLDER_ICON}  alpha"));
+        assert_eq!(ProjectList::label(&Row::Repo("convo".into()), false), format!("{GITHUB_ICON}  convo"));
+        assert_eq!(ProjectList::label(&Row::Folder("alpha".into()), false), format!("{FOLDER_ICON}  alpha"));
         assert_eq!(moving(&["x"]).moving(), Some("a"));
         assert_eq!(opening(&p).moving(), None);
+    }
+
+    /// Tab marks the highlighted row and moves down, as fzf -m does, and a
+    /// second Tab on a marked row unmarks it.
+    #[test]
+    fn tab_marks_the_highlighted_row_and_moves_down() {
+        let p = projects(&["alpha", "beta"], &["convo"]);
+        let mut list = opening(&p);
+        assert!(list.mark());
+        assert!(list.is_marked(&Row::Folder("alpha".into())));
+        assert_eq!(list.at(), 1);
+        assert!(list.step(false));
+        assert!(list.mark());
+        assert!(!list.is_marked(&Row::Folder("alpha".into())));
+    }
+
+    /// Enter with marks opens every marked row in list order, not the
+    /// highlighted one; marks outlive narrowing and Escape's clear.
+    #[test]
+    fn a_pick_with_marks_opens_every_marked_row_in_list_order() {
+        let p = projects(&["alpha", "beta"], &["convo"]);
+        let mut list = opening(&p);
+        assert!(list.narrow("convo", &substring));
+        assert!(list.mark());
+        assert_eq!(list.escape(), Escaped::Cleared);
+        assert!(list.mark());
+        assert_eq!(
+            list.pick(1, &p),
+            Picked::Spawn(project::open_args(&["alpha".into(), "convo".into()]))
+        );
+    }
+
+    /// Move to workspace takes a task to one place: no marks there.
+    #[test]
+    fn moves_list_does_not_mark() {
+        let mut list = moving(&["x", "y"]);
+        assert!(!list.mark());
+        assert_eq!(list.at(), 0);
+        assert!(!list.is_marked(&Row::Folder("x".into())));
+    }
+
+    /// A marked row reads with a check where its icon was.
+    #[test]
+    fn a_marked_row_shows_a_check_in_place_of_its_icon() {
+        assert_eq!(ProjectList::label(&Row::Folder("alpha".into()), true), "\u{f00c}  alpha");
+        assert_eq!(ProjectList::label(&Row::Repo("convo".into()), false), "\u{f09b}  convo");
     }
 }
