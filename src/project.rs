@@ -88,7 +88,7 @@ pub fn move_destinations(names: &[String], current_tag: &str) -> Vec<String> {
 pub struct Projects {
     /// `~/Projects`.
     pub dir: std::path::PathBuf,
-    /// Its folders, sorted, dotfiles left out.
+    /// Its folders, most recently worked on first, dotfiles left out.
     pub local: Vec<String>,
     /// The repos worth offering: not a folder already, not a dotfile, in
     /// `gh`'s most-recently-pushed order.
@@ -234,7 +234,8 @@ fn start(dir: &std::path::Path, workspace: &str) -> Result<()> {
     Ok(())
 }
 
-/// `~/Projects` and the folders in it, sorted, dotfiles left out.
+/// `~/Projects` and the folders in it, most recently worked on first,
+/// dotfiles left out.
 ///
 /// Shared by the project list and a card's Move to workspace, so the two
 /// always offer the same set: a project you can open is a project you can
@@ -245,18 +246,36 @@ pub fn list() -> Result<(std::path::PathBuf, Vec<String>)> {
     Ok((dir, names))
 }
 
-/// The folders in `dir`, sorted, dotfiles left out. Split from [`list`] so
-/// it is tested on a scratch directory, not the real `~/Projects`.
+/// The folders in `dir`, most recently worked on first, dotfiles left out.
+/// Split from [`list`] so it is tested on a scratch directory, not the real
+/// `~/Projects`.
+///
+/// Equal or unreadable times fall back to name order, so the list is stable
+/// from one opening to the next.
 fn folders_in(dir: &std::path::Path) -> Result<Vec<String>> {
     anyhow::ensure!(dir.is_dir(), "No {} folder found.", dir.display());
-    let mut names: Vec<String> = std::fs::read_dir(dir)?
+    let mut folders: Vec<(Option<std::time::SystemTime>, String)> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().is_dir())
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| !n.starts_with('.'))
+        .map(|n| (last_worked_on(&dir.join(&n)), n))
         .collect();
-    names.sort();
-    Ok(names)
+    // Newest first; None sorts below every time, so unreadable folders go last.
+    folders.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Ok(folders.into_iter().map(|(_, n)| n).collect())
+}
+
+/// When `dir` was last worked on: the newest mtime of the folder, its
+/// `.git/index` (staging) and its `.git/logs/HEAD` (commits, checkouts).
+/// Plain metadata, no git process, so opening the list stays instant. A
+/// folder that is not a repo, or a worktree whose `.git` is a file, has only
+/// its own mtime.
+fn last_worked_on(dir: &std::path::Path) -> Option<std::time::SystemTime> {
+    [dir.to_path_buf(), dir.join(".git/index"), dir.join(".git/logs/HEAD")]
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+        .max()
 }
 
 /// The tag a task on `current_tag` takes moving to `folder`: the folder's
@@ -320,14 +339,40 @@ mod tests {
         assert!(destination(&projects(), "niri_tasks", "nowhere").is_err());
     }
 
+    /// Set `path`'s mtime to `secs` after the epoch. A directory opens as a
+    /// `File` on Linux, so this works for folders too.
+    fn set_mtime(path: &std::path::Path, secs: u64) {
+        std::fs::File::open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    /// Newest worked-on first, by the newest of the folder, its `.git/index`
+    /// and its `.git/logs/HEAD`; equal times in name order; dotfiles and
+    /// plain files left out.
     #[test]
-    fn folders_are_sorted_dirs_without_dotfiles() {
+    fn folders_come_most_recently_worked_on_first() {
         let dir = std::env::temp_dir().join(format!("niritasks-projects-{}", std::process::id()));
-        for d in ["beta", "alpha", ".hidden"] {
+        std::fs::remove_dir_all(&dir).ok();
+        for d in ["zulu/.git/logs", "beta", "gamma", "delta", ".hidden"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
+        std::fs::write(dir.join("zulu/.git/index"), "").unwrap();
+        std::fs::write(dir.join("zulu/.git/logs/HEAD"), "").unwrap();
         std::fs::write(dir.join("file"), "").unwrap();
-        assert_eq!(folders_in(&dir).unwrap(), vec!["alpha".to_string(), "beta".to_string()]);
+
+        // Set every time after creating everything: making a child bumps its
+        // parent's mtime.
+        set_mtime(&dir.join("zulu/.git/index"), 1_000);
+        set_mtime(&dir.join("zulu/.git/logs/HEAD"), 4_000); // a commit: newest of all
+        set_mtime(&dir.join("zulu"), 1_000);
+        set_mtime(&dir.join("beta"), 3_000);
+        set_mtime(&dir.join("gamma"), 2_000);
+        set_mtime(&dir.join("delta"), 2_000); // ties with gamma: name order
+        set_mtime(&dir.join(".hidden"), 9_000);
+
+        assert_eq!(folders_in(&dir).unwrap(), vec!["zulu", "beta", "delta", "gamma"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

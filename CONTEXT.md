@@ -235,9 +235,11 @@ for, with a text field above them that narrows them to fzf's matches as you
 type. Up and Down move the highlight and Enter or a click picks. Move to
 workspace lists every folder but the task's own workspace's, and moves the
 task there; Escape clears the text, then goes back to the cards on the same
-card. Mod+Alt+W lists every folder and then the GitHub repos not cloned
-yet, and opens the one picked on its own named workspace, cloning a repo
-first. When nothing matches, the line under the title says what Enter will
+card. Both list the folders most recently worked on first: the newest
+mtime of the folder, its `.git/index` and its `.git/logs/HEAD`, ties in
+name order. Mod+Alt+W lists every folder and then the GitHub repos not
+cloned yet, and opens the one picked on its own named workspace, cloning a
+repo first. When nothing matches, the line under the title says what Enter will
 do with the text, opening, making or cloning, decided by the same rule
 `project open` acts on.
 It shows with no task and on an unnamed workspace, and Escape clears the
