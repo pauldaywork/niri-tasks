@@ -3062,7 +3062,7 @@ mod tests {
     }
 
     fn open(row: &str) -> Effect {
-        Effect::Spawn(crate::project::open_args(row))
+        Effect::Spawn(crate::project::open_args(&[row.to_string()]))
     }
 
     /// With no task on the workspace, the list still takes the keyboard and

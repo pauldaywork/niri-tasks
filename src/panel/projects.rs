@@ -194,7 +194,7 @@ impl ProjectList {
             return Picked::Nothing;
         };
         Picked::Spawn(match &self.purpose {
-            Purpose::Open => project::open_args(&name),
+            Purpose::Open => project::open_args(&[name]),
             Purpose::Move { uuid, .. } => {
                 let mut args = Action::Move.args(uuid);
                 args.push(name);
@@ -356,7 +356,7 @@ mod tests {
     fn a_pick_on_open_opens_the_shown_row_by_its_bare_name() {
         let p = projects(&["alpha"], &["convo"]);
         let list = opening(&p);
-        assert_eq!(list.pick(1, &p), Picked::Spawn(project::open_args("convo")));
+        assert_eq!(list.pick(1, &p), Picked::Spawn(project::open_args(&["convo".into()])));
     }
 
     #[test]
@@ -365,7 +365,7 @@ mod tests {
         let mut list = opening(&p);
         list.narrow("my thing", &substring);
         assert_eq!(list.hint(&p), Some("Enter makes ~/Projects/my-thing".into()));
-        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args("my-thing")));
+        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args(&["my-thing".into()])));
     }
 
     /// The hint and the pick agree with project open: a typed name that is
@@ -376,7 +376,7 @@ mod tests {
         let mut list = opening(&p);
         list.narrow("my repo", &substring);
         assert_eq!(list.hint(&p), Some("Enter clones my-repo from GitHub".into()));
-        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args("my-repo")));
+        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args(&["my-repo".into()])));
     }
 
     #[test]
@@ -385,7 +385,7 @@ mod tests {
         let mut list = opening(&p);
         list.narrow("my project", &substring);
         assert_eq!(list.hint(&p), Some("Enter opens ~/Projects/my-project".into()));
-        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args("my-project")));
+        assert_eq!(list.pick(0, &p), Picked::Spawn(project::open_args(&["my-project".into()])));
     }
 
     #[test]

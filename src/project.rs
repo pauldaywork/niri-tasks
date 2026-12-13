@@ -178,8 +178,9 @@ impl Projects {
     /// then back to the project's workspace if it has one, else the last
     /// workspace on the focused output, named for it, with its programs
     /// started. Nothing for [`Choice::Nothing`]; [`Choice::Rejected`] is the
-    /// error it carries.
-    pub fn open(&self, choice: Choice) -> Result<()> {
+    /// error it carries. With `settle`, it waits for the programs it started
+    /// to show their windows, so the next project opened cannot take them.
+    pub fn open(&self, choice: Choice, settle: bool) -> Result<()> {
         let name = match choice {
             Choice::Nothing => return Ok(()),
             Choice::Rejected(why) => anyhow::bail!(why),
@@ -209,7 +210,10 @@ impl Projects {
             let id = ws.id;
             crate::niri::focus_workspace(niri_ipc::WorkspaceReferenceArg::Name(name.clone()))?;
             if crate::niri::window_count(id)? == 0 {
-                start(&dir, &name)?;
+                let started = start(&dir, &name)?;
+                if settle {
+                    self::settle(&name, started)?;
+                }
             }
         } else {
             let focused = all.iter().find(|w| w.is_focused).context("no focused workspace")?;
@@ -217,20 +221,67 @@ impl Projects {
             let last = crate::niri::last_workspace_idx(&all, &output).context("no workspaces on output")?;
             crate::niri::focus_workspace(niri_ipc::WorkspaceReferenceArg::Index(last))?;
             crate::niri::set_workspace_name(&name, None)?;
-            start(&dir, &name)?;
+            let started = start(&dir, &name)?;
+            if settle {
+                self::settle(&name, started)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Open each of `names` in turn, as Enter on marked rows asks, ending on
+    /// the last one's workspace. Each but the last settles before the next
+    /// opens. Stops at the first that fails, whose error it returns.
+    pub fn open_all(&self, names: &[String]) -> Result<()> {
+        for (i, name) in names.iter().enumerate() {
+            self.open(self.choice(name), i + 1 < names.len())?;
         }
         Ok(())
     }
 }
 
 /// Start a project workspace's programs: its herdr session's terminal, and
-/// the editor if installed. The name is set before this runs, which is what
-/// puts the windows on the right workspace: niri spawns onto the focused one.
-fn start(dir: &std::path::Path, workspace: &str) -> Result<()> {
+/// the editor if installed, and say how many. The name is set before this
+/// runs, which is what puts the windows on the right workspace: niri spawns
+/// onto the focused one.
+fn start(dir: &std::path::Path, workspace: &str) -> Result<usize> {
     let session = crate::session::herdr_session_name(workspace);
-    for command in crate::programs::startup_commands(dir, &session) {
-        crate::niri::spawn(command)?;
+    let commands = crate::programs::startup_commands(dir, &session);
+    for command in &commands {
+        crate::niri::spawn(command.clone())?;
     }
+    Ok(commands.len())
+}
+
+/// How long to wait for a just-opened project's windows before opening the
+/// next: VS Code can take seconds to map.
+const SETTLE_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Poll `ready` every `every` until it holds or `limit` has passed; whether
+/// it held.
+fn wait_until(limit: std::time::Duration, every: std::time::Duration, mut ready: impl FnMut() -> bool) -> bool {
+    let end = std::time::Instant::now() + limit;
+    loop {
+        if ready() {
+            return true;
+        }
+        if std::time::Instant::now() >= end {
+            return false;
+        }
+        std::thread::sleep(every);
+    }
+}
+
+/// Wait until workspace `name` holds `started` windows, or give up at
+/// [`SETTLE_LIMIT`]. Giving up is not an error: the project is open, and
+/// only a slow window may land on the next one.
+fn settle(name: &str, started: usize) -> Result<()> {
+    let all = crate::niri::workspaces()?;
+    let Some(ws) = crate::niri::find_workspace_by_name(&all, name) else { return Ok(()) };
+    let id = ws.id;
+    wait_until(SETTLE_LIMIT, std::time::Duration::from_millis(100), || {
+        crate::niri::window_count(id).is_ok_and(|n| n >= started)
+    });
     Ok(())
 }
 
@@ -307,13 +358,15 @@ pub fn move_task(task: &crate::task::Task, current_tag: &str, folder: &str, name
     Ok(to)
 }
 
-/// The `niritasks` words that open `row`, a row of the project list by its
-/// bare name or a new folder's name: what picking one on the panel spawns.
-/// `project open` tells a repo from a folder itself, by [`Projects::choice`].
-/// The row follows `--` because a name may start with a dash, which clap
-/// would otherwise take for a flag.
-pub fn open_args(row: &str) -> Vec<String> {
-    vec!["project".to_string(), "open".to_string(), "--".to_string(), row.to_string()]
+/// The `niritasks` words that open `names`, rows of the project list by
+/// their bare names or a new folder's name: what picking one, or Enter on
+/// marked rows, spawns. `project open` tells a repo from a folder itself,
+/// by [`Projects::choice`]. The names follow `--` because one may start
+/// with a dash, which clap would otherwise take for a flag.
+pub fn open_args(names: &[String]) -> Vec<String> {
+    let mut args = vec!["project".to_string(), "open".to_string(), "--".to_string()];
+    args.extend(names.iter().cloned());
+    args
 }
 
 #[cfg(test)]
@@ -483,10 +536,27 @@ mod tests {
     }
 
     /// Picking a row runs `project open` with the row's bare name, a repo's
-    /// as much as a folder's.
+    /// as much as a folder's; marked rows, every name after one `--`.
     #[test]
-    fn opening_a_row_is_project_open_with_the_row() {
-        assert_eq!(open_args("alpha"), vec!["project", "open", "--", "alpha"]);
+    fn opening_rows_is_project_open_with_the_rows() {
+        assert_eq!(open_args(&["alpha".into()]), vec!["project", "open", "--", "alpha"]);
+        assert_eq!(
+            open_args(&["alpha".into(), "convo".into()]),
+            vec!["project", "open", "--", "alpha", "convo"]
+        );
+    }
+
+    /// The wait between two projects ends as soon as the windows are there,
+    /// and gives up at the limit rather than hang on one that never maps.
+    #[test]
+    fn waiting_stops_when_ready_or_at_the_limit() {
+        let mut polls = 0;
+        assert!(wait_until(std::time::Duration::from_secs(5), std::time::Duration::ZERO, || {
+            polls += 1;
+            polls == 3
+        }));
+        assert_eq!(polls, 3);
+        assert!(!wait_until(std::time::Duration::from_millis(20), std::time::Duration::from_millis(5), || false));
     }
 
     fn projects_of(local: &[&str], remote: &[&str]) -> Projects {

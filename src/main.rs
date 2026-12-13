@@ -374,10 +374,10 @@ enum TaskCommand {
 
 #[derive(Subcommand)]
 enum ProjectCommand {
-    /// Show the task panel's project list (Mod+Alt+W); with a name, put that project on its own named workspace
+    /// Show the task panel's project list (Mod+Alt+W); with names, put each project on its own named workspace, in turn
     Open {
-        /// A ~/Projects folder, a GitHub repo as the list shows it, or a new name to make a folder of
-        name: Option<String>,
+        /// ~/Projects folders, GitHub repos as the list shows them, or new names to make folders of
+        names: Vec<String>,
     },
 }
 
@@ -404,7 +404,7 @@ fn dispatch(cli: Cli) -> Result<()> {
             print!("{}", ws.tag());
         }
         Command::Task(c) => return task_command(c),
-        Command::Project(ProjectCommand::Open { name }) => return project_open(name),
+        Command::Project(ProjectCommand::Open { names }) => return project_open(names),
         Command::Export { path } => return backup_export(path),
         Command::Import { archive, force } => return backup_import(&archive, force),
         Command::Terminal => return terminal(),
@@ -758,15 +758,14 @@ fn apply_status(t: &task::Task, status: task::Status) -> Result<()> {
 /// the list never waits on the network. Here and not in the daemon: the
 /// refresh is a child never waited on, which init reaps once this process
 /// exits, and which the daemon would keep as a zombie.
-fn project_open(name: Option<String>) -> Result<()> {
-    let Some(name) = name else {
+fn project_open(names: Vec<String>) -> Result<()> {
+    if names.is_empty() {
         if let Some(cache) = github::cache_path() {
             github::spawn_refresh(&cache);
         }
         return ipc::send(&ipc::Request::Projects);
-    };
-    let projects = project::Projects::load()?;
-    projects.open(projects.choice(&name))
+    }
+    project::Projects::load()?.open_all(&names)
 }
 
 /// A terminal in the focused workspace's project folder.
@@ -864,14 +863,17 @@ mod tests {
         assert!(Cli::try_parse_from(["niritasks", "task", "move", "c53b6e3d"]).is_err());
     }
 
-    /// Mod+Alt+W runs `project open` bare, for the panel's project list,
-    /// and picking a row runs it again with the row's bare name.
+    /// Mod+Alt+W runs `project open` bare, for the panel's project list;
+    /// picking a row runs it with the row's bare name, and marked rows with
+    /// every name.
     #[test]
-    fn opening_a_project_takes_an_optional_name() {
+    fn opening_a_project_takes_any_number_of_names() {
         assert!(Cli::try_parse_from(["niritasks", "project", "open"]).is_ok());
-        let mut argv = vec!["niritasks".to_string()];
-        argv.extend(project::open_args("convo"));
-        assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
+        for names in [vec!["convo".to_string()], vec!["alpha".to_string(), "convo".to_string()]] {
+            let mut argv = vec!["niritasks".to_string()];
+            argv.extend(project::open_args(&names));
+            assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
+        }
     }
 
     /// The panel offers to make `~/Projects/-foo`, so a name that starts
@@ -879,7 +881,7 @@ mod tests {
     #[test]
     fn opening_a_dashed_name_is_not_a_flag() {
         let mut argv = vec!["niritasks".to_string()];
-        argv.extend(project::open_args("-foo"));
+        argv.extend(project::open_args(&["-foo".to_string()]));
         assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
     }
 
