@@ -701,7 +701,11 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(100), "a zero wait does not wait");
         assert!(setup_lock_in(&dir, "11111111-0000", Duration::ZERO, poll).unwrap().is_some());
         drop(first);
-        assert!(setup_lock_in(&dir, task, Duration::ZERO, poll).unwrap().is_some(), "free once its holder goes");
+        // A wait, not one try: a child another test is spawning holds a copy
+        // of the lock's descriptor until its exec, so the flock can outlive
+        // the drop by a moment.
+        let wait = Duration::from_secs(5);
+        assert!(setup_lock_in(&dir, task, wait, poll).unwrap().is_some(), "free once its holder goes");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
