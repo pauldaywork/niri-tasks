@@ -34,8 +34,8 @@ check "rustc 1.95.0"        sh -c 'rustc --version | grep -q "^rustc 1\.95\.0 "'
 check "no apt taskwarrior"  sh -c '! dpkg -s taskwarrior'
 check "herdr 0.9.3"         sh -c '[ "$(herdr --version)" = "herdr 0.9.3" ]'
 check "wt v0.79.0"          sh -c 'wt --version | grep -q "^wt v0\.79\.0"'
-check "claude 2.1.312"      sh -c 'claude --version | grep -q "^2\.1\.312 "'
-check "ghostty 1.3.1"       sh -c 'ghostty --version | grep -q "^Ghostty 1\.3\.1"'
+check "claude 2.1.346"      sh -c 'claude --version | grep -q "^2\.1\.346 "'
+check "ghostty 1.4.0"       sh -c 'ghostty --version | grep -q "^Ghostty 1\.4\.0"'
 
 echo "where they are, as on the machine"
 for p in herdr wt claude task; do

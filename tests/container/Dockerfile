@@ -123,8 +123,8 @@ RUN curl -fsSLo /tmp/wt.tar.xz https://github.com/max-sixty/worktrunk/releases/d
  && rm -rf /tmp/wt.tar.xz /tmp/worktrunk-x86_64-unknown-linux-musl
 # Claude Code's own installer, pinned to the machine's version; it checks the
 # download against its release manifest. Never logged in here.
-RUN curl -fsSL https://claude.ai/install.sh | bash -s 2.1.312 \
- && [ "$(readlink /home/tester/.local/bin/claude)" = /home/tester/.local/share/claude/versions/2.1.312 ]
+RUN curl -fsSL https://claude.ai/install.sh | bash -s 2.1.346 \
+ && [ "$(readlink /home/tester/.local/bin/claude)" = /home/tester/.local/share/claude/versions/2.1.346 ]
 
 # This crate's dependencies, compiled as inside.sh compiles (cargo build,
 # dev profile, in /work), so their paths and hashes are the ones a run
