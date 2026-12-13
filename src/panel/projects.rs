@@ -299,6 +299,7 @@ mod tests {
             dir: std::path::PathBuf::from("/home/x/Projects"),
             local: local.iter().map(|s| s.to_string()).collect(),
             remote: remote.iter().map(|s| s.to_string()).collect(),
+            worked: Default::default(),
         }
     }
 

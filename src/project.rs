@@ -9,6 +9,7 @@
 //! fail to create it.
 
 use anyhow::{Context, Result};
+use std::collections::HashMap;
 
 /// What to do with a name typed on the project list.
 #[derive(Debug, PartialEq, Eq)]
@@ -93,6 +94,9 @@ pub struct Projects {
     /// The repos worth offering: not a folder already, not a dotfile, in
     /// `gh`'s most-recently-pushed order.
     pub remote: Vec<String>,
+    /// When each folder in `local` was last worked on, in Unix seconds, for
+    /// its age on the list. A folder with no readable time is not here.
+    pub worked: HashMap<String, i64>,
 }
 
 /// One row of the project list: a folder in `~/Projects`, or a GitHub repo
@@ -135,12 +139,22 @@ impl Projects {
     /// Read `~/Projects` and the GitHub cache. The cache missing is an empty
     /// repo list, never an error: the list works without GitHub.
     pub fn load() -> Result<Projects> {
-        let (dir, local) = list()?;
+        let (dir, local, worked) = list()?;
         let cached = crate::github::cache_path()
             .map(|cache| crate::github::read_cache(&cache))
             .unwrap_or_default();
         let remote = crate::github::remote_only(&cached, &local);
-        Ok(Projects { dir, local, remote })
+        Ok(Projects { dir, local, remote, worked })
+    }
+
+    /// How long ago `row` was worked on, as a task card shows its age, from
+    /// `now` in Unix seconds. A repo row, or a folder with no readable time,
+    /// has none.
+    pub fn age(&self, row: &Row, now: i64) -> Option<String> {
+        match row {
+            Row::Folder(name) => Some(crate::task::ago(now - self.worked.get(name)?)),
+            Row::Repo(_) => None,
+        }
     }
 
     /// The project list Mod+Alt+W shows: the folders, then the repos.
@@ -286,15 +300,15 @@ fn settle(name: &str, started: usize) -> Result<()> {
 }
 
 /// `~/Projects` and the folders in it, most recently worked on first,
-/// dotfiles left out.
+/// dotfiles left out, and when each was last worked on.
 ///
 /// Shared by the project list and a card's Move to workspace, so the two
 /// always offer the same set: a project you can open is a project you can
 /// move a task to.
-pub fn list() -> Result<(std::path::PathBuf, Vec<String>)> {
+pub fn list() -> Result<(std::path::PathBuf, Vec<String>, HashMap<String, i64>)> {
     let dir = crate::dirs::Dirs::from_env()?.projects();
-    let names = folders_in(&dir)?;
-    Ok((dir, names))
+    let (names, worked) = folders_in(&dir)?;
+    Ok((dir, names, worked))
 }
 
 /// The folders in `dir`, most recently worked on first, dotfiles left out.
@@ -302,10 +316,11 @@ pub fn list() -> Result<(std::path::PathBuf, Vec<String>)> {
 /// `~/Projects`.
 ///
 /// Equal or unreadable times fall back to name order, so the list is stable
-/// from one opening to the next.
-fn folders_in(dir: &std::path::Path) -> Result<Vec<String>> {
+/// from one opening to the next. With each folder's last-worked-on time, for
+/// its age.
+fn folders_in(dir: &std::path::Path) -> Result<(Vec<String>, HashMap<String, i64>)> {
     anyhow::ensure!(dir.is_dir(), "No {} folder found.", dir.display());
-    let mut folders: Vec<(Option<std::time::SystemTime>, String)> = std::fs::read_dir(dir)?
+    let mut folders: Vec<(Option<i64>, String)> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().is_dir())
         .filter_map(|e| e.file_name().into_string().ok())
@@ -314,19 +329,23 @@ fn folders_in(dir: &std::path::Path) -> Result<Vec<String>> {
         .collect();
     // Newest first; None sorts below every time, so unreadable folders go last.
     folders.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    Ok(folders.into_iter().map(|(_, n)| n).collect())
+    let worked = folders.iter().filter_map(|(t, n)| Some((n.clone(), (*t)?))).collect();
+    Ok((folders.into_iter().map(|(_, n)| n).collect(), worked))
 }
 
 /// When `dir` was last worked on: the newest mtime of the folder, its
 /// `.git/index` (staging) and its `.git/logs/HEAD` (commits, checkouts).
 /// Plain metadata, no git process, so opening the list stays instant. A
 /// folder that is not a repo, or a worktree whose `.git` is a file, has only
-/// its own mtime.
-fn last_worked_on(dir: &std::path::Path) -> Option<std::time::SystemTime> {
+/// its own mtime. In Unix seconds, for the list's ages.
+fn last_worked_on(dir: &std::path::Path) -> Option<i64> {
     [dir.to_path_buf(), dir.join(".git/index"), dir.join(".git/logs/HEAD")]
         .iter()
         .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-        .max()
+        .max()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs() as i64)
 }
 
 /// The tag a task on `current_tag` takes moving to `folder`: the folder's
@@ -403,7 +422,7 @@ mod tests {
 
     /// Newest worked-on first, by the newest of the folder, its `.git/index`
     /// and its `.git/logs/HEAD`; equal times in name order; dotfiles and
-    /// plain files left out.
+    /// plain files left out; each folder's time kept.
     #[test]
     fn folders_come_most_recently_worked_on_first() {
         let dir = std::env::temp_dir().join(format!("niritasks-projects-{}", std::process::id()));
@@ -425,7 +444,12 @@ mod tests {
         set_mtime(&dir.join("delta"), 2_000); // ties with gamma: name order
         set_mtime(&dir.join(".hidden"), 9_000);
 
-        assert_eq!(folders_in(&dir).unwrap(), vec!["zulu", "beta", "delta", "gamma"]);
+        let (names, worked) = folders_in(&dir).unwrap();
+        assert_eq!(names, vec!["zulu", "beta", "delta", "gamma"]);
+        // The time each sorted by, kept for its age: zulu's commit, not its folder.
+        assert_eq!(worked.get("zulu"), Some(&4_000));
+        assert_eq!(worked.get("beta"), Some(&3_000));
+        assert!(!worked.contains_key(".hidden"));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -564,6 +588,7 @@ mod tests {
             dir: std::path::PathBuf::from("/home/x/Projects"),
             local: local.iter().map(|s| s.to_string()).collect(),
             remote: remote.iter().map(|s| s.to_string()).collect(),
+            worked: Default::default(),
         }
     }
 
@@ -576,6 +601,18 @@ mod tests {
             vec![Row::Folder("alpha".into()), Row::Folder("hansard".into()), Row::Repo("convo".into())]
         );
         assert_eq!(p.rows()[2].name(), "convo");
+    }
+
+    /// A folder row reads its time as a card age; a folder with no readable
+    /// time, and a repo, show none.
+    #[test]
+    fn a_folder_row_has_an_age_and_a_repo_none() {
+        let mut p = projects_of(&["alpha", "beta"], &["convo"]);
+        p.worked.insert("alpha".into(), 1_000);
+        let now = 1_000 + 3 * 3_600;
+        assert_eq!(p.age(&Row::Folder("alpha".into()), now).as_deref(), Some("3h"));
+        assert_eq!(p.age(&Row::Folder("beta".into()), now), None);
+        assert_eq!(p.age(&Row::Repo("convo".into()), now), None);
     }
 
     /// A task can move to a folder, never to a repo that is not one yet, and

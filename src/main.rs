@@ -521,7 +521,7 @@ fn task_command(cmd: TaskCommand) -> Result<()> {
             // the panel's spawn has focused its own monitor first.
             let tag = Workspace::of_caller()?.tag().to_string();
             let t = task::get(&uuid)?.context("task not found")?;
-            let (_, names) = project::list()?;
+            let (_, names, _) = project::list()?;
             let to = project::move_task(&t, &tag, &folder, &names)?;
             notify::tasks(&format!("Moved to +{to}: {}", t.description));
         }
