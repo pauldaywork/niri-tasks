@@ -577,6 +577,30 @@ if command -v wtype >/dev/null; then
       two one-line cards and their gaps — no card shows its action row"
     fi
 
+    # herdr's task-docs.panel, pressed in a task's pane: the plugin itself,
+    # task_docs.py, finds the task from the pane's agent through the herdr
+    # stub and runs `niritasks task panel <uuid8>`. The second card is
+    # "write the glossary" (same entry, so added order), so its pane's press
+    # must draw exactly the frame Down drew; a task with no card (deleted,
+    # as a finished one) must draw the first card's, as `task panel` did.
+    # Each press is from a tucked panel, Escape first, and the last leaves
+    # the focus on the second card for the notes below.
+    plugin_panel() {  # agent name
+        focus "$1"
+        "${NENV[@]}" wtype -k Escape
+        settle
+        "${NENV[@]}" PATH="$(dirname "$NIRITASKS"):$STUB_PATH" HERDR_PANE_ID=w1:p1 \
+            python3 "$(dirname "${BASH_SOURCE[0]}")/../herdr/task-docs/task_docs.py" panel >"$SB/plugin-panel.err" 2>&1 ||
+            bad "task_docs.py panel for $1 failed: $(tail -n 5 "$SB/plugin-panel.err")"
+        settle
+    }
+    plugin_panel "task-${me:0:8}"
+    check plugin_gone keyboard "task-docs.panel on a task with no card opens on the first card" \
+        "plugin: $(tail -n 5 "$SB/plugin-panel.err")"
+    plugin_panel "task-$(uuid_of 'write the glossary' | cut -c1-8)"
+    check plugin_second keyboard_down "task-docs.panel in the second task's pane opens on its card" \
+        "plugin: $(tail -n 5 "$SB/plugin-panel.err")"
+
     # Enter on the focused card's body shows its task's notes under the
     # description, and the panel grows to fit them; a second Enter hides
     # them. Every task gets a note first, so whichever card Down left the
