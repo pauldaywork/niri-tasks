@@ -525,12 +525,13 @@ The Markdown twin:
 
 ### Opening the task panel on a herdr pane's task
 
-The same plugin has a second action, `task-docs.panel`. Bind it on a key of
-its own, not `prefix+shift+t`, which is herdr's rename tab:
+The same plugin has a second action, `task-docs.panel`. Bind it on
+`prefix+t`, for "task" like niri's `Mod+Alt+Ctrl+T` (`prefix+shift+t` is
+herdr's rename tab):
 
 ```toml
 [[keys.command]]
-key = "prefix+shift+k"
+key = "prefix+t"
 type = "plugin_action"
 command = "task-docs.panel"
 description = "task panel: open it on this task's card"
