@@ -29,6 +29,12 @@ layer-rule {
     }
 }
 
+// The general workspace's herdr session and VS Code, opened once at login as
+// a project workspace's are when it opens (programs::startup_commands). Here
+// and not in the daemon: a systemd restart of the daemon would open them
+// again. The windows land on workspace 1, the one focused at login.
+spawn-sh-at-startup "d=~/Projects/general; [ -d \"$d\" ] || d=~/Projects; [ -d \"$d\" ] || d=~; if command -v code >/dev/null; then code \"$d\" & fi; command -v herdr >/dev/null && exec ghostty +new-window --working-directory=\"$d\" -e herdr --session general"
+
 // None of these binds is guarded against a double press. The task binds
 // each spawn a niritasks process that asks the daemon over its socket and
 // exits at once, so a lock here would be held for milliseconds and guard
