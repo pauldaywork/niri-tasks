@@ -193,9 +193,12 @@ window.task-panel {{ background-color: transparent; }}
     min-height: 1px;
     margin: 0;
 }}
-/* Only between buttons: a line along the card's own edge would part nothing.
-   After the hover and press reset, which clears borders, so it stays put. */
+/* Between buttons, and after the last one to part it from the hint: none on
+   the card's left edge, where it would part nothing. The hint is the row's
+   last child, so the last button is the second-last. After the hover and
+   press reset, which clears borders, so they stay put. */
 .task-panel .card-actions button:not(:first-child) {{ border-left: 1px solid {SEPARATOR}; }}
+.task-panel .card-actions button:nth-last-child(2) {{ border-right: 1px solid {SEPARATOR}; }}
 /* The filter tabs: dimmed, apart from the one that is picked, and parted
    like the action row's buttons. After the resets, which clear borders and
    fills. */
@@ -332,6 +335,17 @@ mod tests {
         let css = css();
         let rule = ".card-actions button:not(:first-child) { border-left: 1px solid rgba(255, 255, 255, 0.12); }";
         let at = css.find(rule).expect("missing the line between buttons");
+        let reset = css.find(".card-actions button:active").expect("missing the press reset");
+        assert!(at > reset, "the press reset's `border: none` would win over the line");
+    }
+
+    /// The hint label is the row's last child, so the last button is the
+    /// second-last; it gets the same line on its right as between buttons.
+    #[test]
+    fn a_line_follows_the_last_button() {
+        let css = css();
+        let rule = ".card-actions button:nth-last-child(2) { border-right: 1px solid rgba(255, 255, 255, 0.12); }";
+        let at = css.find(rule).expect("missing the line after the last button");
         let reset = css.find(".card-actions button:active").expect("missing the press reset");
         assert!(at > reset, "the press reset's `border: none` would win over the line");
     }
