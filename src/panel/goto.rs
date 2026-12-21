@@ -165,13 +165,13 @@ impl Item {
     /// list, as their buttons were, Start giving way to Go to work session
     /// while the work Claude is live, and Refine and Grill me to Go to
     /// refine session while the refine Claude is, since each would only
-    /// focus it; generating
-    /// a report for a planned one, Get started with review only where a fresh
-    /// start is, not on an active task, where its flag would do nothing, explaining the branch whenever there is
-    /// a worktree, on or off the list;
-    /// the documents whenever the notes link them, the worktree whenever
-    /// there is one, VS Code whenever it is installed, and reading aloud
-    /// always. Nothing on a processing task: a Claude is writing it.
+    /// focus it; generating a report for a planned one; Get started with
+    /// review only before the task is started: an active task's row is
+    /// Back to worktree; explaining the branch whenever there is a
+    /// worktree, on or off the list; the documents whenever the notes
+    /// link them, the worktree whenever there is one, VS Code whenever it
+    /// is installed, and reading aloud always. Nothing on a processing
+    /// task: a Claude is writing it.
     pub fn applies(self, state: TaskState, found: Found) -> bool {
         if state.processing {
             return false;
@@ -241,10 +241,11 @@ impl Item {
 
     /// The row's glyph, from the Nerd Font the cards use; no two alike.
     /// Font Awesome's: magic wand (Refine's own), comments (Grill me's),
-    /// play (Start's), eye (Get started with review), file-text outline, file-text, numbered list,
-    /// lightbulb, comments outline, terminal, open folder outline and code,
-    /// plus code-fork (Explain branch) and file (Branch report);
-    /// Read aloud's speaker is Material Design's, Speak's old one.
+    /// play (Start's), eye (Get started with review), file-text outline,
+    /// file-text, numbered list, lightbulb, comments outline, terminal,
+    /// open folder outline and code, plus code-fork (Explain branch) and
+    /// file (Branch report); Read aloud's speaker is Material Design's,
+    /// Speak's old one.
     pub fn icon(self) -> &'static str {
         match self {
             Refine => "\u{f0d0}",
