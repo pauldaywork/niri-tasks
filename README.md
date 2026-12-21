@@ -109,8 +109,9 @@ The buttons:
 
 - **Go to…**: every row is in the Go to… table further down.
 - **Start working**: Claude plans the task first and links the plan it saves
-  as a `Plan: docs/superpowers/plans/<file>.md` note. An active task is
-  already being worked.
+  as a `Plan: docs/superpowers/plans/<file>.md` note, then builds it with
+  subagents, asking nothing. To approve the plan first, use Go to… → **Get
+  started with review**. An active task is already being worked.
 - **Up next**: the card turns yellow and moves up under the active tasks. On
   a task already up next it reads **Not up next**, and clears it.
 - **Back to list**: only on a waiting or finished task.
@@ -636,7 +637,9 @@ niritasks task docs <uuid> --project <dir> --notes-dir <dir>
                                    #   --notes-dir as Markdown, and the plans
                                    #   in <dir>/docs/superpowers/plans and ~/.claude/plans since it was added
 niritasks task start <uuid>        # its own worktree (task/<slug>-<uuid8>), opened in the herdr session,
-                                   #   with Claude planning it; picked again, back to both
+                                   #   with Claude planning then building it; picked again, back to both
+niritasks task start <uuid> --review-plan
+                                   # the same, but Claude stops once the plan is saved, for you to approve
 niritasks task start <uuid> --here --workspace <name>
                                    # internal: the setup step, run inside the tab `task start` opens
 niritasks task session <uuid>      # back to the Claude working on it (work-/task-<uuid8>) in the herdr

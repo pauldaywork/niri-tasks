@@ -75,7 +75,15 @@ pub fn branch_in(dir: &Path) -> Option<String> {
 /// holds in the worktree and on `main` once the branch lands and the
 /// worktree is gone. `finish-worktree` adds the note if this is forgotten.
 /// The card's Go to… lists and opens both.
-pub fn plan_prompt(uuid: &str) -> String {
+/// Then it builds the plan with subagents, asked nothing — the skill's
+/// subagent-or-inline question is answered here — or, with `review`
+/// (`task start --review-plan`), stops for the user to approve the plan.
+pub fn plan_prompt(uuid: &str, review: bool) -> String {
+    let then = if review {
+        "Then stop: say the plan is ready for review, and wait for approval before building it with superpowers:subagent-driven-development."
+    } else {
+        "Then build it straight away with superpowers:subagent-driven-development, without offering a choice of how to execute it."
+    };
     format!(
         "/superpowers:writing-plans Plan Taskwarrior task {uuid}. Read it with \
          `task rc.json.array=on {uuid} export`; its description and notes are the spec. \
@@ -83,7 +91,7 @@ pub fn plan_prompt(uuid: &str) -> String {
          `niritasks task note {uuid} \"Plan: <path relative to the repo root>\"`, \
          and any spec you write with \
          `niritasks task note {uuid} \"Spec: <path relative to the repo root>\"`; \
-         never raw `task annotate`."
+         never raw `task annotate`. {then}"
     )
 }
 
@@ -221,7 +229,11 @@ fn wt_list(repo: &Path) -> Result<Value> {
 /// claim, so a second press waits and then finds this one's Claude,
 /// worktree or setup tab rather than starting its own. A press that finds a
 /// setup tab under way, even one showing an error, points at it instead.
-pub fn launch(ws: &Workspace, t: &task::Task) -> Result<()> {
+///
+/// `review` is `--review-plan`, handed on to the setup tab or to a fresh
+/// Claude in an existing worktree; it does nothing when the task's Claude is
+/// still live.
+pub fn launch(ws: &Workspace, t: &task::Task, review: bool) -> Result<()> {
     let repo = repo_for(ws)?;
     anyhow::ensure!(programs::on_path("wt"), "worktrunk (wt) is not installed.");
     let session = ws.session()?;
@@ -242,15 +254,16 @@ pub fn launch(ws: &Workspace, t: &task::Task) -> Result<()> {
         // The worktree outlived its Claude: a fresh one, in a tab of its own
         // so whatever the workspace's first pane is doing is left alone.
         let tab = session.tab_in(&opened.workspace, &wt.path, "Claude")?;
-        return start_working(&session, claim, &name, &tab.pane, t);
+        return start_working(&session, claim, &name, &tab.pane, t, review);
     }
 
     let exe = std::env::current_exe().context("could not find the niritasks binary")?;
     let command = format!(
-        "{} task start --here --workspace {} {}",
+        "{} task start --here --workspace {} {}{}",
         sh_quote(&exe.display().to_string()),
         sh_quote(ws.name()),
-        sh_quote(&t.uuid)
+        sh_quote(&t.uuid),
+        if review { " --review-plan" } else { "" }
     );
     open_setup_tab(&session, claim, &workspaces, &repo, ws.name(), t, &command)
 }
@@ -299,13 +312,13 @@ fn open_setup_tab(
 /// it the task to plan, and mark the task active, as Update status → Active
 /// would. Other active tasks on the workspace stay active: they are other
 /// worktrees' agents at work.
-fn start_working(session: &Session, claim: Claim, name: &str, pane: &str, t: &task::Task) -> Result<()> {
+fn start_working(session: &Session, claim: Claim, name: &str, pane: &str, t: &task::Task, review: bool) -> Result<()> {
     let exe = std::env::current_exe().context("could not find the niritasks binary")?;
     let claude = Claude::Worker {
         settings: crate::status_line::worker_settings(&crate::status_line::command(&exe, &t.uuid)),
     };
     let pane_name = names::PaneName::for_task(names::Role::Work, t.id, &t.uuid, &t.description);
-    start_and_prompt(session, claim, name, pane, &claude, &pane_name, &plan_prompt(&t.uuid))?;
+    start_and_prompt(session, claim, name, pane, &claude, &pane_name, &plan_prompt(&t.uuid, review))?;
     task::set_active(&t.uuid)
 }
 
@@ -334,13 +347,13 @@ fn start_and_prompt(session: &Session, claim: Claim, name: &str, pane: &str, cla
 /// `workspace` is the raw `--workspace` name, checked here rather than by the
 /// caller so that a name [`Workspace::named`] refuses also holds the tab open
 /// with its error, like any other failure.
-pub fn set_up_here(workspace: &str, uuid: &str) -> Result<()> {
+pub fn set_up_here(workspace: &str, uuid: &str, review: bool) -> Result<()> {
     // Kept only to be dropped when this function returns, after the wait for
     // Enter below.
     let mut _setup = None;
     let done = Workspace::named(workspace).and_then(|ws| {
         _setup = Some(ws.session()?.hold_setup(uuid)?);
-        set_up(&ws, uuid).map(|()| ws)
+        set_up(&ws, uuid, review).map(|()| ws)
     });
     end_tab(done)
 }
@@ -370,7 +383,7 @@ pub fn end_tab(done: Result<Workspace>) -> Result<()> {
     }
 }
 
-fn set_up(ws: &Workspace, uuid: &str) -> Result<()> {
+fn set_up(ws: &Workspace, uuid: &str, review: bool) -> Result<()> {
     let t = task::get(uuid)?.context("task not found")?;
     // The uuid as found, not as typed, from here on: the branch and the agent
     // are named after its first eight characters, and a typed task number
@@ -400,7 +413,7 @@ fn set_up(ws: &Workspace, uuid: &str) -> Result<()> {
         return Ok(());
     }
     let pane = opened.pane.context("herdr did not say which pane it opened")?;
-    start_working(&session, claim, &name, &pane, &t)
+    start_working(&session, claim, &name, &pane, &t, review)
 }
 
 /// `wt switch --create`, with this tab's terminal on stdin and stderr so
@@ -463,9 +476,14 @@ mod tests {
     fn the_branch_is_named_after_the_task() {
         let u = "7CD9FD3A-d27b-4387-8249-aaf0d6785f90";
         assert_eq!(branch_name("Fix the peek", u), "task/fix-the-peek-7cd9fd3a");
+        let plan = "/superpowers:writing-plans Plan Taskwarrior task u-1. Read it with `task rc.json.array=on u-1 export`; its description and notes are the spec. Once the plan is saved, link it from the task with `niritasks task note u-1 \"Plan: <path relative to the repo root>\"`, and any spec you write with `niritasks task note u-1 \"Spec: <path relative to the repo root>\"`; never raw `task annotate`.";
         assert_eq!(
-            plan_prompt("u-1"),
-            "/superpowers:writing-plans Plan Taskwarrior task u-1. Read it with `task rc.json.array=on u-1 export`; its description and notes are the spec. Once the plan is saved, link it from the task with `niritasks task note u-1 \"Plan: <path relative to the repo root>\"`, and any spec you write with `niritasks task note u-1 \"Spec: <path relative to the repo root>\"`; never raw `task annotate`."
+            plan_prompt("u-1", false),
+            format!("{plan} Then build it straight away with superpowers:subagent-driven-development, without offering a choice of how to execute it.")
+        );
+        assert_eq!(
+            plan_prompt("u-1", true),
+            format!("{plan} Then stop: say the plan is ready for review, and wait for approval before building it with superpowers:subagent-driven-development.")
         );
     }
 

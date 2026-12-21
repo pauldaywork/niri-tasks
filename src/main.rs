@@ -307,7 +307,7 @@ enum TaskCommand {
         #[arg(long)]
         notes_dir: Option<PathBuf>,
     },
-    /// Start working on a task in its own git worktree, with Claude planning it
+    /// Start working on a task in its own git worktree, with Claude planning and then building it
     ///
     /// Opens a herdr tab that makes the worktree (branch
     /// `task/<slug>-<uuid8>`) and starts Claude in it. Run again on the same
@@ -317,6 +317,11 @@ enum TaskCommand {
     Start {
         /// The task's uuid, or its first 8 characters
         uuid: String,
+        /// Stop once the plan is saved, for you to approve, rather than
+        /// building it straight away. Does nothing on a task whose Claude
+        /// is still working
+        #[arg(long)]
+        review_plan: bool,
         /// Internal: the setup step, run inside the tab `task start` opens:
         /// make the worktree, open it, start Claude, close the tab
         #[arg(long, requires = "workspace")]
@@ -611,11 +616,11 @@ fn task_command(cmd: TaskCommand) -> Result<()> {
             notify::tasks(&format!("{}: {}", Action::UpNext.label(TaskState::of(&t, false, &[])), t.description));
         }
 
-        TaskCommand::Start { uuid, here, workspace } => {
+        TaskCommand::Start { uuid, review_plan, here, workspace } => {
             if here {
                 // clap's `requires` guarantees it; the context is for the type.
                 let workspace = workspace.context("--here needs --workspace")?;
-                return work::set_up_here(&workspace, &uuid);
+                return work::set_up_here(&workspace, &uuid, review_plan);
             }
             // From a herdr pane, the session's workspace, as for task add: an
             // agent's Start must not open in whatever workspace has the focus.
@@ -625,7 +630,7 @@ fn task_command(cmd: TaskCommand) -> Result<()> {
             // Its plan is still being written: the worktree's Claude would
             // read half a plan.
             anyhow::ensure!(!t.is_processing(), "{}", task::PROCESSING_REFUSAL);
-            work::launch(&workspace, &t)?;
+            work::launch(&workspace, &t, review_plan)?;
         }
 
         TaskCommand::Refine { uuid, grill, unattended } => {

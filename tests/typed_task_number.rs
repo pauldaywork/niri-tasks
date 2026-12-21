@@ -232,6 +232,20 @@ fn a_task_number_names_everything_after_the_tasks_uuid() {
         calls.contains(&format!("agent prompt {work} /superpowers:writing-plans Plan Taskwarrior task {}.", s.uuid)),
         "{calls}"
     );
+    assert!(calls.contains("Then build it straight away with superpowers:subagent-driven-development"), "{calls}");
+
+    // ---- --review-plan reaches the setup tab's command ------------------
+    let out = s.niritasks(&["task", "start", "1", "--review-plan"], &home, "", NO_WORKTREES);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let calls = s.take(&s.herdr_log());
+    assert!(calls.contains(&format!("--here --workspace 'alpha' '{}' --review-plan", s.uuid)), "{calls}");
+
+    // ---- and from there the prompt, which stops for review --------------
+    let out = s.niritasks(&["task", "start", "1", "--here", "--workspace", "alpha", "--review-plan"], &home, "", NO_WORKTREES);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    s.take(&s.wt_log());
+    let calls = s.take(&s.herdr_log());
+    assert!(calls.contains("Then stop: say the plan is ready for review"), "{calls}");
 
     // Refine with the real HOME: it refuses to start while a socket sits
     // outside its sandbox's hidden folders, and the real herdr sessions'
