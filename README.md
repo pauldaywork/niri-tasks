@@ -181,6 +181,7 @@ task, of what else can be done with it and where it can be gone to, each row onl
 |---|---|
 | **Refine**, **Redo refine** once planned, and **Grill me** | on a task on the list, unless its refine Claude is running: Go to refine session then goes there |
 | **Get started**, **Back to worktree** once started | on a task on the list, unless its work Claude is running: Go to work session then goes there |
+| **Get started with review** | as Get started, but not once started: Claude stops once the plan is saved, for you to approve (`task start --review-plan`) |
 | **Generate report**, **Regenerate report** once one exists | on a planned task on the list |
 | **Open report** | its notes link a report (`Report: <path>`) |
 | **Explain branch** | the task has a worktree |
@@ -214,7 +215,7 @@ Rows of a kind share a colour:
 | Colour | Rows |
 |---|---|
 | mauve | a Claude working on the plan (Refine, Grill me, Generate report, Explain branch) |
-| green | Get started |
+| green | Get started, Get started with review |
 | blue | going to a running Claude |
 | yellow | the documents (Open report, Branch report, Planning doc, Design spec) |
 | sapphire | the worktree and VS Code |

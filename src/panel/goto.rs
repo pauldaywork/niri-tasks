@@ -75,6 +75,8 @@ pub enum Item {
     Grill,
     /// Its worktree and a Claude to plan it; back to both once started.
     Start,
+    /// Start, with Claude stopping once the plan is saved, for approval.
+    StartReview,
     /// Claude builds the report of its plan, a fresh one if it has one.
     Report,
     /// Claude explains what its worktree branch has changed, a fresh report
@@ -110,7 +112,7 @@ pub enum Group {
     /// A Claude works on the plan: Refine, Grill me, Generate report. The
     /// Refine, Grill me and Report buttons' mauve.
     Plan,
-    /// Get started or Back to worktree: Start's green.
+    /// Get started, Get started with review or Back to worktree: Start's green.
     Work,
     /// Go to a Claude already running: the old Go to session's blue, Go
     /// to…'s own.
@@ -154,8 +156,8 @@ impl Group {
 
 impl Item {
     /// Every row, in the order the list shows the ones that apply.
-    pub const ALL: [Item; 14] = [
-        Refine, Grill, Start, Report, Explain, OpenReport, BranchReport, Plan, Spec, RefineSession, WorkSession, Worktree, Editor, ReadAloud,
+    pub const ALL: [Item; 15] = [
+        Refine, Grill, Start, StartReview, Report, Explain, OpenReport, BranchReport, Plan, Spec, RefineSession, WorkSession, Worktree, Editor, ReadAloud,
     ];
 
     /// Whether the row shows for a task in `state`, with what was `found`.
@@ -164,7 +166,8 @@ impl Item {
     /// while the work Claude is live, and Refine and Grill me to Go to
     /// refine session while the refine Claude is, since each would only
     /// focus it; generating
-    /// a report for a planned one, explaining the branch whenever there is
+    /// a report for a planned one, Get started with review only where a fresh
+    /// start is, not on an active task, where its flag would do nothing, explaining the branch whenever there is
     /// a worktree, on or off the list;
     /// the documents whenever the notes link them, the worktree whenever
     /// there is one, VS Code whenever it is installed, and reading aloud
@@ -177,6 +180,7 @@ impl Item {
         match self {
             Refine | Grill => on_list && !state.has_refine,
             Start => on_list && !state.has_work,
+            StartReview => on_list && !state.has_work && !state.active,
             Report => on_list && state.planned,
             Explain => found.worktree,
             OpenReport => state.has_report,
@@ -206,6 +210,7 @@ impl Item {
             Grill => "Grill me",
             Start if state.active => "Back to worktree",
             Start => "Get started",
+            StartReview => "Get started with review",
             Report if state.has_report => "Regenerate report",
             Report => "Generate report",
             Explain => "Explain branch",
@@ -226,7 +231,7 @@ impl Item {
     pub fn group(self) -> Group {
         match self {
             Refine | Grill | Report | Explain => Group::Plan,
-            Start => Group::Work,
+            Start | StartReview => Group::Work,
             RefineSession | WorkSession => Group::Session,
             OpenReport | BranchReport | Plan | Spec => Group::Document,
             Worktree | Editor => Group::Folder,
@@ -236,7 +241,7 @@ impl Item {
 
     /// The row's glyph, from the Nerd Font the cards use; no two alike.
     /// Font Awesome's: magic wand (Refine's own), comments (Grill me's),
-    /// play (Start's), file-text outline, file-text, numbered list,
+    /// play (Start's), eye (Get started with review), file-text outline, file-text, numbered list,
     /// lightbulb, comments outline, terminal, open folder outline and code,
     /// plus code-fork (Explain branch) and file (Branch report);
     /// Read aloud's speaker is Material Design's, Speak's old one.
@@ -245,6 +250,7 @@ impl Item {
             Refine => "\u{f0d0}",
             Grill => "\u{f086}",
             Start => "\u{f04b}",
+            StartReview => "\u{f06e}",
             Report => "\u{f0f6}",
             Explain => "\u{f126}",
             OpenReport => "\u{f15c}",
@@ -267,6 +273,7 @@ impl Item {
             Refine => return Action::Refine.args(uuid),
             Grill => &["task", "refine", uuid, "--grill"],
             Start => return Action::Start.args(uuid),
+            StartReview => &["task", "start", uuid, "--review-plan"],
             Report => &["task", "report", uuid, "--fresh"],
             Explain => &["task", "report", uuid, "--branch", "--fresh"],
             OpenReport => &["task", "report", uuid],
@@ -400,26 +407,26 @@ mod tests {
 
     #[test]
     fn a_plain_task_on_the_list_can_be_refined_started_or_read() {
-        assert_eq!(Item::of(on_list(), Found::default()), vec![Refine, Grill, Start, ReadAloud]);
+        assert_eq!(Item::of(on_list(), Found::default()), vec![Refine, Grill, Start, StartReview, ReadAloud]);
     }
 
     /// A planned task can have its report generated; once one is linked,
     /// regenerated and opened, as two rows.
     #[test]
     fn reports_generate_on_a_planned_task_and_open_once_linked() {
-        assert_eq!(Item::of(planned(), Found::default()), vec![Refine, Grill, Start, Report, ReadAloud]);
+        assert_eq!(Item::of(planned(), Found::default()), vec![Refine, Grill, Start, StartReview, Report, ReadAloud]);
         let reported = TaskState { has_report: true, ..planned() };
-        assert_eq!(Item::of(reported, Found::default()), vec![Refine, Grill, Start, Report, OpenReport, ReadAloud]);
+        assert_eq!(Item::of(reported, Found::default()), vec![Refine, Grill, Start, StartReview, Report, OpenReport, ReadAloud]);
         assert_eq!(Report.label(planned(), Found::default()), "Generate report");
         assert_eq!(Report.label(reported, Found::default()), "Regenerate report");
         // A report linked on an unplanned task still opens; there is no plan to build one from.
         let unplanned = TaskState { has_report: true, ..on_list() };
-        assert_eq!(Item::of(unplanned, Found::default()), vec![Refine, Grill, Start, OpenReport, ReadAloud]);
+        assert_eq!(Item::of(unplanned, Found::default()), vec![Refine, Grill, Start, StartReview, OpenReport, ReadAloud]);
     }
 
     #[test]
     fn everything_on_the_list_shows_every_row_in_order() {
-        let every_but_what_a_live_claude_takes: Vec<Item> = Item::ALL.into_iter().filter(|i| ![Refine, Grill, Start].contains(i)).collect();
+        let every_but_what_a_live_claude_takes: Vec<Item> = Item::ALL.into_iter().filter(|i| ![Refine, Grill, Start, StartReview].contains(i)).collect();
         assert_eq!(Item::of(everything(), all_found()), every_but_what_a_live_claude_takes);
     }
 
@@ -434,6 +441,7 @@ mod tests {
         assert!(!Item::of(started, Found::default()).contains(&WorkSession));
         assert!(Item::of(live, Found::default()).contains(&WorkSession));
         assert!(!Item::of(live, Found::default()).contains(&Start));
+        assert!(!Item::of(started, Found::default()).contains(&StartReview));
     }
 
     /// Redo refine and Grill me would only focus a live refine Claude, as
@@ -443,8 +451,8 @@ mod tests {
     #[test]
     fn a_live_refine_claude_shows_its_session_in_place_of_refine() {
         let live = TaskState { has_refine: true, ..planned() };
-        assert_eq!(Item::of(planned(), Found::default()), vec![Refine, Grill, Start, Report, ReadAloud]);
-        assert_eq!(Item::of(live, Found::default()), vec![Start, Report, RefineSession, ReadAloud]);
+        assert_eq!(Item::of(planned(), Found::default()), vec![Refine, Grill, Start, StartReview, Report, ReadAloud]);
+        assert_eq!(Item::of(live, Found::default()), vec![Start, StartReview, Report, RefineSession, ReadAloud]);
     }
 
     /// The herdr sessions each need their own Claude live.
@@ -480,7 +488,7 @@ mod tests {
     #[test]
     fn a_worktree_can_have_its_branch_explained_and_opened() {
         let worktree = Found { worktree: true, ..Found::default() };
-        assert_eq!(Item::of(on_list(), worktree), vec![Refine, Grill, Start, Explain, Worktree, ReadAloud]);
+        assert_eq!(Item::of(on_list(), worktree), vec![Refine, Grill, Start, StartReview, Explain, Worktree, ReadAloud]);
         assert!(!Item::of(on_list(), Found::default()).contains(&Explain), "no worktree, no branch");
         let finished = TaskState { finished: true, ..TaskState::default() };
         assert!(Item::of(finished, worktree).contains(&Explain));
@@ -526,6 +534,25 @@ mod tests {
         assert_eq!(ReadAloud.label(on_list(), Found { speaking: true, ..Found::default() }), "Stop reading aloud");
     }
 
+    /// Get started with review only where a fresh start is possible: on the
+    /// list, no work Claude live, and not already started, where the flag
+    /// would do nothing.
+    #[test]
+    fn start_with_review_only_where_a_fresh_start_is() {
+        assert!(Item::of(on_list(), Found::default()).contains(&StartReview));
+        for no in [
+            TaskState { active: true, ..on_list() },
+            TaskState { has_work: true, ..on_list() },
+            TaskState { waiting: true, ..on_list() },
+            TaskState { finished: true, ..on_list() },
+        ] {
+            assert!(!Item::of(no, Found::default()).contains(&StartReview), "{no:?}");
+        }
+        assert_eq!(StartReview.label(on_list(), Found::default()), "Get started with review");
+        assert_eq!(StartReview.group(), Group::Work);
+        assert_eq!(StartReview.args("u"), ["task", "start", "u", "--review-plan"]);
+    }
+
     #[test]
     fn each_row_runs_its_command() {
         let u = "c53b6e3d";
@@ -533,6 +560,7 @@ mod tests {
         assert_eq!(run(Refine), vec!["task", "refine", u]);
         assert_eq!(run(Grill), vec!["task", "refine", u, "--grill"]);
         assert_eq!(run(Start), vec!["task", "start", u]);
+        assert_eq!(run(StartReview), vec!["task", "start", u, "--review-plan"]);
         assert_eq!(run(Report), vec!["task", "report", u, "--fresh"]);
         assert_eq!(run(Explain), vec!["task", "report", u, "--branch", "--fresh"]);
         assert_eq!(run(OpenReport), vec!["task", "report", u]);
@@ -588,7 +616,7 @@ mod tests {
         let list = GoToList::new("a", "Fix the peek", planned(), Found::default(), Since::default()).unwrap();
         assert_eq!(list.title(), "Go to…: Fix the peek");
         assert_eq!(list.row_label(Refine), "\u{f0d0}  Redo refine");
-        assert_eq!(list.rows(), [Refine, Grill, Start, Report, ReadAloud]);
+        assert_eq!(list.rows(), [Refine, Grill, Start, StartReview, Report, ReadAloud]);
     }
 
     /// Similar rows share a colour, and no two groups have the same one.
@@ -600,6 +628,7 @@ mod tests {
         assert_eq!(OpenReport.group(), Plan.group());
         assert_eq!(Plan.group(), Spec.group());
         assert_eq!(Worktree.group(), Editor.group());
+        assert_eq!(Start.group(), StartReview.group());
         assert_ne!(Start.group(), WorkSession.group());
         for (i, a) in Group::ALL.iter().enumerate() {
             for b in &Group::ALL[i + 1..] {
